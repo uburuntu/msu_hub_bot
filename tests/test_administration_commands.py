@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.methods import ForwardMessage, GetChatMember
 from aiogram.types import Chat, ChatMemberAdministrator, ChatMemberMember, ChatMemberOwner, Message, User
 
@@ -131,7 +131,7 @@ async def test_directory_delete_retains_existing_owner_authorized_behavior(monke
 
 
 async def test_status_uses_native_member_variants_and_bad_request_marker(monkeypatch, replies):
-    chats = {number: SimpleNamespace(chat_id=number, name=f"Chat {number}") for number in range(1, 5)}
+    chats = {number: SimpleNamespace(chat_id=number, name=f"Chat {number}") for number in range(1, 6)}
     db = SimpleNamespace(list_directory=AsyncMock(return_value=list(chats.values())))
     responses = {
         1: ChatMemberOwner(user=user(123456), is_anonymous=False),
@@ -143,12 +143,17 @@ async def test_status_uses_native_member_variants_and_bad_request_marker(monkeyp
         assert user_id == 123456
         if chat_id == 4:
             raise TelegramBadRequest(method=GetChatMember(chat_id=chat_id, user_id=user_id), message="missing")
+        if chat_id == 5:
+            raise TelegramForbiddenError(
+                method=GetChatMember(chat_id=chat_id, user_id=user_id),
+                message="Forbidden: bot is not a member of the channel chat",
+            )
         return responses[chat_id]
 
     await infra.process_status(message(), SimpleNamespace(id=123456, get_chat_member=get_member), db)
     text = replies.call_args.args[0]
     assert "Chat 1: ✅ ✅" in text and "Chat 2: ✅ ❌" in text
-    assert "Chat 3: ❌ ❌" in text and "Chat 4: 💔 💔" in text
+    assert "Chat 3: ❌ ❌" in text and "Chat 4: 💔 💔" in text and "Chat 5: 💔 💔" in text
 
 
 async def test_debug_json_preserves_telegram_aliases_dates_and_redacts_tokens(replies):

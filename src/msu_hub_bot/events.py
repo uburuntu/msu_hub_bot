@@ -11,7 +11,7 @@ from enum import Enum
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram import Bot
 from aiogram import BaseMiddleware
-from aiogram.enums import ChatType
+from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.types import Chat, ChatFullInfo, ChatMemberUpdated, Message, TelegramObject, InlineKeyboardMarkup
 from aiogram.utils.markdown import hbold, hitalic, hlink, hcode, hide_link
 from cachetools import TTLCache
@@ -36,6 +36,14 @@ def _chat_unavailable(error: TelegramBadRequest | TelegramForbiddenError) -> boo
         "bot is not a member of the supergroup chat",
         "bot is not a member of the channel chat",
     }
+
+
+_OUTSIDE_CHAT = frozenset({ChatMemberStatus.LEFT, ChatMemberStatus.KICKED})
+_INSIDE_CHAT = frozenset({ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR})
+
+
+def _gained_access(event: ChatMemberUpdated) -> bool:
+    return event.old_chat_member.status in _OUTSIDE_CHAT and event.new_chat_member.status in _INSIDE_CHAT
 
 
 class EventsMiddleware(BaseMiddleware):
@@ -146,6 +154,11 @@ class EventsMiddleware(BaseMiddleware):
     ) -> Any:
         if isinstance(event, ChatMemberUpdated) and event.new_chat_member.user.id == self.bot.id:
             self.em.invalidate_chat(event.chat.id)
+            if _gained_access(event) and event.chat.id in await self.em.directory():
+                with self.em.telemetry.operation(Boundary.PROVIDER, "ecosystem.events", provider=Provider.TELEGRAM) as observation:
+                    await self.em.update_pins()
+                    if self.em.throttled:
+                        observation.set_outcome(Outcome.UNAVAILABLE)
         elif isinstance(event, Message) and any(
             (
                 event.new_chat_members,

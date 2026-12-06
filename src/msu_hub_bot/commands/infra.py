@@ -1,5 +1,5 @@
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import ChatMemberAdministrator, ChatMemberOwner, Message
 from aiogram.utils.markdown import hbold
 
@@ -98,7 +98,7 @@ async def process_status(message: Message, bot: BotWrapper, db: BotRepository) -
                 result = (chat_id, "✅", "✅" if member.can_promote_members else "❌")
             else:
                 result = (chat_id, "❌", "❌")
-        except TelegramBadRequest:
+        except TelegramBadRequest, TelegramForbiddenError:
             result = (chat_id, "💔", "💔")
         completed.append(result)
 

@@ -928,3 +928,58 @@ async def test_automatic_pdf_unknown_size_stops_streaming_without_reply(monkeypa
     convert.assert_not_awaited()
     assert len(streams) == 1 and streams[0].closed
     assert not any(method.__api_method__.startswith("send") for method in bot.session.methods)
+
+
+async def test_bot_added_to_alias_only_directory_channel_refreshes_members_and_pins(ecosystem):
+    rig = ecosystem
+    rig.entries[-101] = rig.entries[-101].model_copy(
+        update={"section": "channel", "username_alias": "sdatingmsu", "members": None, "pinned_message_id": None}
+    )
+
+    async def forbidden_first(chat_id):
+        if chat_id == -101:
+            raise TelegramForbiddenError(GetChat(chat_id=chat_id), "Forbidden: bot is not a member of the channel chat")
+        return ecosystem_chat(chat_id)
+
+    rig.bot.get_chat.side_effect = forbidden_first
+    assert await rig.manager.get_chat(-101) is None
+    assert "@sdatingmsu" in await rig.manager.text()
+
+    # Later the channel owner promotes the bot to administrator: access and counts pick up automatically.
+    rig.bot.get_chat.side_effect = lambda chat_id: (
+        ecosystem_chat(chat_id).model_copy(update={"username": "sdatingmsu"}) if chat_id == -101 else ecosystem_chat(chat_id)
+    )
+    rig.bot.get_chat_member_count.side_effect = lambda chat_id: 142 if chat_id == -101 else 10
+    added = ChatMemberUpdated.model_validate(
+        {
+            "chat": {"id": -101, "type": "channel", "title": "Speed Dating MSU", "username": "sdatingmsu"},
+            "from": {"id": 42, "is_bot": False, "first_name": "Olga"},
+            "date": 1_700_000_100,
+            "old_chat_member": {"status": "left", "user": {"id": 123, "is_bot": True, "first_name": "Synthetic bot"}},
+            "new_chat_member": {
+                "status": "administrator",
+                "user": {"id": 123, "is_bot": True, "first_name": "Synthetic bot"},
+                "is_anonymous": False,
+                "can_be_edited": False,
+                "can_manage_chat": True,
+                "can_delete_messages": False,
+                "can_manage_video_chats": False,
+                "can_restrict_members": False,
+                "can_promote_members": False,
+                "can_change_info": False,
+                "can_invite_users": False,
+                "can_post_stories": False,
+                "can_edit_stories": False,
+                "can_delete_stories": False,
+                "can_post_messages": False,
+                "can_edit_messages": False,
+                "can_send_welcome_messages": False,
+            },
+        }
+    )
+    middleware = EventsMiddleware(rig.bot, rig.repository, 0, em=rig.manager)
+    await middleware(AsyncMock(), added, {})
+    assert rig.entries[-101].members == 142
+    rig.bot.edit_message_text.assert_awaited_once()
+    assert "142 уч." in rig.bot.edit_message_text.call_args.args[0]
+    assert "@sdatingmsu" in rig.bot.edit_message_text.call_args.args[0]
