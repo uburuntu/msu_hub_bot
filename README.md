@@ -54,7 +54,10 @@ anyone finishes the round or its ten-minute timer expires.
 a correct answer earns one point; an error loses one, with a floor of zero.
 Rounds, votes and scores survive restarts in Supabase. Result navigation stays
 available for 24 hours after closure; daily scores are retained permanently.
-Lichess access is anonymous and subject to its shared request limits.
+`/chess` accepts an optional puzzle difficulty: `easiest`, `easier`, `normal`
+(the default), `harder` or `hardest`, in any case, for example `/chess harder`.
+Lichess access is anonymous, so difficulty is relative to a 1500 puzzle rating
+and requests are subject to its shared limits.
 
 Art questions come on demand from the
 [Cleveland Museum of Art API](https://openaccess-api.clevelandart.org/), without an API key

@@ -574,7 +574,7 @@ async def test_slow_provider_does_not_consume_the_published_round_deadline(rig):
     provider = definitions.random_puzzle if rig.feature == "chess" else definitions.random_photo
     original = provider.return_value
 
-    async def slow(_):
+    async def slow(_, *, difficulty=None):
         rig.backend.now += timedelta(seconds=7)
         return original
 
@@ -589,7 +589,7 @@ async def test_total_photo_deadline_cancels_blocked_work_and_never_resends(rig, 
     monkeypatch.setattr("msu_hub_bot.games.quiz.PHOTO_TIMEOUT", 0.02)
     cancelled = asyncio.Event()
 
-    async def blocked(_):
+    async def blocked(_, *, difficulty=None):
         try:
             await asyncio.Event().wait()
         finally:
@@ -611,7 +611,7 @@ async def test_loading_reserves_only_its_chat_and_forum_topics_share_game_slot(r
     provider = definitions.random_puzzle if rig.feature == "chess" else definitions.random_photo
     value = provider.return_value
 
-    async def slow(_):
+    async def slow(_, *, difficulty=None):
         entered.set()
         await release.wait()
         return value
@@ -652,7 +652,7 @@ async def test_participant_bound_is_checked_before_accepting_more_votes(rig):
 async def test_cancelled_provider_start_keeps_recoverable_cleanup_without_photo(rig):
     entered = asyncio.Event()
 
-    async def blocked(_):
+    async def blocked(_, *, difficulty=None):
         entered.set()
         await asyncio.Event().wait()
 

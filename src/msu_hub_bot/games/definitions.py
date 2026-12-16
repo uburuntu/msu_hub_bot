@@ -13,7 +13,7 @@ from msu_hub_bot.games.models import Question, RoundState, Vote
 from msu_hub_bot.media.chessboard import render_board
 from msu_hub_bot.media.pokemon import render_pokemon
 from msu_hub_bot.providers.art import Artwork, download_artwork, random_artwork
-from msu_hub_bot.providers.chess import MoveOption, Puzzle, random_puzzle
+from msu_hub_bot.providers.chess import Difficulty, MoveOption, Puzzle, random_puzzle
 from msu_hub_bot.providers.geoguess import COUNTRIES, Photo, random_photo
 from msu_hub_bot.providers.pokemon import Pokemon, download_pokemon, random_pokemon
 
@@ -63,7 +63,7 @@ class Definition:
     reveal_photo: bool = False
     reveal_timeout: float = 5
 
-    async def load(self, recent: list[str]) -> Question:
+    async def load(self, recent: list[str], *, difficulty: Difficulty = Difficulty.NORMAL) -> Question:
         if self.name == "pokemon":
             pokemon_puzzle = await random_pokemon(tuple(recent))
             selected = pokemon_puzzle.pokemon
@@ -91,9 +91,10 @@ class Definition:
                 source=painting.source_url,
             )
         if self.name == "chess":
-            puzzle = await random_puzzle(tuple(recent))
+            puzzle = await random_puzzle(tuple(recent), difficulty=difficulty)
             return Question(
                 kind="chess",
+                difficulty=difficulty,
                 identity=puzzle.id,
                 choices=[option.label for option in puzzle.options],
                 answer=next(index for index, option in enumerate(puzzle.options) if option.uci == puzzle.solution[0]),
@@ -161,7 +162,14 @@ class Definition:
                 chess_view.Player(vote.user_id, vote.name, vote.username, question.choices[vote.choice], vote.choice == question.answer)
                 for vote in votes
             ]
-            return chess_view.render(chess_puzzle(question), chess_players, closed=closed, scored=scored, page=state.page)
+            return chess_view.render(
+                chess_puzzle(question),
+                chess_players,
+                difficulty=question.difficulty or Difficulty.NORMAL,
+                closed=closed,
+                scored=scored,
+                page=state.page,
+            )
         geo_players = [
             geoguess_view.Player(vote.user_id, vote.name, vote.username, question.choices[vote.choice], vote.choice == question.answer)
             for vote in votes

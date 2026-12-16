@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, Field
 
+from msu_hub_bot.providers.chess import Difficulty
 from msu_hub_bot.storage.features import Payload
 
 
@@ -18,6 +19,7 @@ class Question(Payload):
     artwork_date: str | None = None
     choices: list[str] = Field(min_length=6, max_length=6)
     answer: int = Field(ge=0, lt=6)
+    difficulty: Difficulty | None = None
     fen: str | None = None
     solution: list[str] = Field(default_factory=list)
     line: list[str] = Field(default_factory=list)

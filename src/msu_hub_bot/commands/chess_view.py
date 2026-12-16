@@ -6,7 +6,15 @@ from dataclasses import dataclass
 from aiogram.utils.formatting import Bold, Code, Text, TextLink
 
 from msu_hub_bot.commands.quiz_view import CAPTION_LIMIT, PAGE_SIZE, View, compact, user_label, user_label_size
-from msu_hub_bot.providers.chess import Puzzle
+from msu_hub_bot.providers.chess import Difficulty, Puzzle
+
+DIFFICULTY_LABELS = {
+    Difficulty.EASIEST: "минимальная",
+    Difficulty.EASIER: "пониженная",
+    Difficulty.NORMAL: "обычная",
+    Difficulty.HARDER: "повышенная",
+    Difficulty.HARDEST: "максимальная",
+}
 
 
 @dataclass(frozen=True)
@@ -18,11 +26,13 @@ class Player:
     correct: bool = False
 
 
-def _header(puzzle: Puzzle, players: Sequence[Player], *, closed: bool, scored: bool | None) -> Text:
+def _header(puzzle: Puzzle, players: Sequence[Player], *, difficulty: Difficulty, closed: bool, scored: bool | None) -> Text:
+    level = f"\nСложность: {DIFFICULTY_LABELS[difficulty]}."
     if not closed:
         side = "белых" if puzzle.fen.split()[1] == "w" else "чёрных"
         return Text(
             Bold(f"♟ Ход {side}. Найди лучший ход."),
+            level,
             f"\n🗳 Ответили: {len(players)}.\n",
             "Выбор каждого покажу в конце.\n",
             "Завершить может любой; автоматически — через 10 минут после появления доски.\n",
@@ -36,7 +46,7 @@ def _header(puzzle: Puzzle, players: Sequence[Player], *, closed: bool, scored: 
         points = ""
     else:
         points = "Не удалось подтвердить запись очков."
-    return Text("♟ Правильный ход: ", Bold(compact(answer, 80)), f".\n{summary}", f"\n{points}" if points else "")
+    return Text("♟ Правильный ход: ", Bold(compact(answer, 80)), ".", level, f"\n{summary}", f"\n{points}" if points else "")
 
 
 def _solution_turns(puzzle: Puzzle) -> list[str]:
@@ -117,9 +127,17 @@ def _footer(puzzle: Puzzle, *, closed: bool, page: int, pages: int) -> Text:
     return Text(source, "\n", navigation) if len(source) and len(navigation) else Text(source, navigation)
 
 
-def render(puzzle: Puzzle, players: Sequence[Player], *, closed: bool, scored: bool | None = True, page: int = 0) -> View:
+def render(
+    puzzle: Puzzle,
+    players: Sequence[Player],
+    *,
+    difficulty: Difficulty = Difficulty.NORMAL,
+    closed: bool,
+    scored: bool | None = True,
+    page: int = 0,
+) -> View:
     """Combine ordinary results; paginate overflow without losing moves or answers."""
-    header = _header(puzzle, players, closed=closed, scored=scored)
+    header = _header(puzzle, players, difficulty=difficulty, closed=closed, scored=scored)
     if closed:
         budget = CAPTION_LIMIT - len(header) - len(_footer(puzzle, closed=True, page=0, pages=1)) - 4
         layouts = _result_pages(puzzle, players, scored=scored, limit=budget)
