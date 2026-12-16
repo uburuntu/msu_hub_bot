@@ -23,6 +23,7 @@ from msu_hub_bot.commands.quiz_view import View
 from msu_hub_bot.games.definitions import DEFINITIONS, Definition
 from msu_hub_bot.games.models import ChatState, RoundState, Score, Vote
 from msu_hub_bot.games.scores import DAY_ZONE, SCORE_BATCH_SIZE, apply_batch, ranking
+from msu_hub_bot.providers.chess import Difficulty
 from msu_hub_bot.providers.exceptions import ExternalServiceError
 from msu_hub_bot.storage.features import (
     Collection,
@@ -174,7 +175,7 @@ class QuizService:
             run_at=self.clock() if immediate else max(self.clock(), closed + RESULT_TTL),
         )
 
-    async def start(self, feature: str, message: Message) -> Message | None:
+    async def start(self, feature: str, message: Message, *, difficulty: Difficulty = Difficulty.NORMAL) -> Message | None:
         scope, definitions = self._scope(message.chat.id), DEFINITIONS[feature]
         publication_deadline = (
             asyncio.get_running_loop().time() + definitions.photo_timeout if definitions.photo_timeout is not None else None
@@ -233,7 +234,7 @@ class QuizService:
             deadline = publication_deadline if publication_deadline is not None else asyncio.get_running_loop().time() + PHOTO_TIMEOUT
             async with asyncio.timeout_at(deadline), self._providers:
                 chat = await collections.chats.get(scope, "state")
-                question = await definitions.load([] if chat is None else chat.value.recent)
+                question = await definitions.load([] if chat is None else chat.value.recent, difficulty=difficulty)
                 photo = await definitions.photo(question)
                 state = record.value.model_copy(deep=True)
                 state.question, state.phase = question, "publishing"

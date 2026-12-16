@@ -343,17 +343,18 @@ async def test_fresh_puzzle_fetch_uses_public_endpoint_and_cleans_up(monkeypatch
     session = install_session(monkeypatch, [response])
     result = await source.random_puzzle()
     assert result.id == "iSz4O"
-    assert session.calls == [(source.PUZZLE_URL, {"params": {"angle": "mix"}, "allow_redirects": False})]
+    assert session.calls == [(source.PUZZLE_URL, {"params": {"angle": "mix", "difficulty": "normal"}, "allow_redirects": False})]
     assert session.closed and response.closed
 
 
-async def test_recent_ids_and_unsuitable_puzzles_are_skipped_with_bounded_retries(monkeypatch):
+@pytest.mark.parametrize("level", ["easiest", "easier", "normal", "harder", "hardest"])
+async def test_recent_ids_and_unsuitable_puzzles_are_skipped_with_bounded_retries(monkeypatch, level):
     invalid = copy.deepcopy(payload())
     invalid["puzzle"]["themes"] = ["mateIn1"]
     session = install_session(monkeypatch, [Response(payload("aaaaa")), Response(invalid), Response(payload("bbbbb"))])
-    result = await source.random_puzzle(("aaaaa",))
+    result = await source.random_puzzle(("aaaaa",), difficulty=source.Difficulty(level))
     assert result.id == "bbbbb"
-    assert len(session.calls) == 3
+    assert [kwargs["params"] for _, kwargs in session.calls] == [{"angle": "mix", "difficulty": level}] * 3
 
 
 async def test_all_recent_puzzles_fail_instead_of_repeating(monkeypatch):

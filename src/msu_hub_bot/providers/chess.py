@@ -7,6 +7,7 @@ import random
 import re
 import time
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import cast
 
 import aiohttp
@@ -33,6 +34,14 @@ PIECE_NAMES = {
     chess.QUEEN: "Ферзь",
     chess.KING: "Король",
 }
+
+
+class Difficulty(StrEnum):
+    EASIEST = "easiest"
+    EASIER = "easier"
+    NORMAL = "normal"
+    HARDER = "harder"
+    HARDEST = "hardest"
 
 
 @dataclass(frozen=True)
@@ -179,7 +188,7 @@ def parse_puzzle(data: object) -> Puzzle:
         raise UnsuitablePuzzle("Invalid chess position or continuation") from exc
 
 
-async def _request_json(session: aiohttp.ClientSession) -> object:
+async def _request_json(session: aiohttp.ClientSession, difficulty: Difficulty) -> object:
     global _request_lock, _cooldown_until
     if _cooldown_until > time.monotonic():
         raise ExternalServiceError("Источник шахматных задач временно ограничил запросы.")
@@ -189,7 +198,7 @@ async def _request_json(session: aiohttp.ClientSession) -> object:
         # Another chat may have received a rate limit while this call was queued.
         if _cooldown_until > time.monotonic():
             raise ExternalServiceError("Источник шахматных задач временно ограничил запросы.")
-        async with session.get(PUZZLE_URL, params={"angle": "mix"}, allow_redirects=False) as response:
+        async with session.get(PUZZLE_URL, params={"angle": "mix", "difficulty": difficulty.value}, allow_redirects=False) as response:
             if response.status == 429:
                 _cooldown_until = time.monotonic() + RATE_LIMIT_COOLDOWN
                 raise ExternalServiceError("Источник шахматных задач временно ограничил запросы.")
@@ -203,7 +212,7 @@ async def _request_json(session: aiohttp.ClientSession) -> object:
             return cast(object, json.loads(body))
 
 
-async def random_puzzle(recent_ids: tuple[str, ...] = ()) -> Puzzle:
+async def random_puzzle(recent_ids: tuple[str, ...] = (), *, difficulty: Difficulty = Difficulty.NORMAL) -> Puzzle:
     """Retrieve a fresh playable puzzle, including queue/retry time in the budget."""
     try:
         async with asyncio.timeout(FETCH_TIMEOUT):
@@ -212,7 +221,7 @@ async def random_puzzle(recent_ids: tuple[str, ...] = ()) -> Puzzle:
                 headers={"User-Agent": "MSUHubBot-Chess/1.0 (https://github.com/uburuntu/msu_hub_bot)"},
             ) as session:
                 for _ in range(MAX_ATTEMPTS):
-                    data = await _request_json(session)
+                    data = await _request_json(session, difficulty)
                     try:
                         puzzle = parse_puzzle(data)
                     except UnsuitablePuzzle:
