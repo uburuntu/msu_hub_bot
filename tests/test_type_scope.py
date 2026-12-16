@@ -56,12 +56,11 @@ def test_git_rename_format_preserves_spaces_and_does_not_treat_copies_as_moves()
         ("msu_hub_bot/settings.py", True),
         ("src/msu_hub_bot/settings.py", True),
         ("src/msu_hub_bot_extra/new.py", False),
-        ("common/externals/_api2ch/api.py", False),
-        ("src/msu_hub_bot/providers/_api2ch/api.py", False),
+        ("src/msu_hub_bot/providers/_internal/api.py", True),
         ("src/msu_hub_bot/providers/dvach.py", True),
     ],
 )
-def test_application_paths_and_narrow_vendor_exclusion(path, expected):
+def test_application_paths_include_private_provider_modules(path, expected):
     assert is_application(path) is expected
 
 

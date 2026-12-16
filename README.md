@@ -133,8 +133,17 @@ described in [database configuration](docs/deployment.md#database-configuration)
 uv run --env-file .env msu-hub-bot
 ```
 
-Only one poller may use a Telegram token at a time. Local tests block network
-access and use synthetic data; they require no live bot or database.
+Only one poller may use a Telegram token at a time. The default test suite blocks
+network access and uses synthetic data. It requires no live bot or database.
+
+To exercise `/2ch pr` and `/dvach hw` against public 2ch listings, run the opt-in
+checks below. They refresh the keyboard, open a thread and follow a reply link
+through aiogram. A local recording session captures Telegram calls in memory.
+No bot token is needed.
+
+```sh
+HUB_TEST_DVACH_LIVE=1 uv run --no-sync pytest -q tests/test_dvach.py -k test_live_dvach
+```
 
 Configuration is documented by `.env.example` and the typed settings in
 `src/msu_hub_bot/settings.py`. Lists, tuples, and mappings use JSON. Optional services
@@ -174,8 +183,8 @@ Application imports are side-effect free: `src/msu_hub_bot/app.py` owns service 
 `src/msu_hub_bot/routing.py` registers ordered feature routers, and handlers receive their
 services through dependency injection. Conversation state is scoped to one user
 within a chat and forum topic. `/cancel` clears the draft; work already started
-continues. The imageboard SDK is isolated in a licensed compatibility package
-using `pydantic.v1`; application models use Pydantic 2.
+continues. The imageboard commands use the published [api2ch](https://pypi.org/project/api2ch/)
+async client and native Pydantic 2 models.
 
 Within `src/msu_hub_bot/`, commands own user-facing behavior, Telegram helpers
 own routing support and delivery, and providers, storage, media and execution

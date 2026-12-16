@@ -27,9 +27,7 @@ retain their respective upstream licenses.
 
 ## Imageboard SDK
 
-The imageboard integration includes [api2ch 1.2.1](https://github.com/uburuntu/api2ch), copyright 2020 Ramzan Bekbulatov, under the [MIT license](src/msu_hub_bot/providers/_api2ch/LICENSE).
-
-Its source is isolated in `src/msu_hub_bot/providers/_api2ch`. Imports use the local package namespace and `pydantic.v1`; the SDK implementation is otherwise unchanged. The adjacent partial type stub describes the operations used by this bot. Application code imports the boundary in `src/msu_hub_bot/providers/dvach.py` and uses Pydantic 2 for its own models.
+The imageboard integration uses the [api2ch package](https://pypi.org/project/api2ch/), copyright 2020 Ramzan Bekbulatov. The installed distribution includes its [MIT license](https://github.com/uburuntu/api2ch/blob/master/LICENSE).
 
 ## U²-NetP foreground model
 

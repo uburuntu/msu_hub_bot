@@ -32,7 +32,7 @@ from msu_hub_bot.feedback.context import DiagnosticBuffer
 from msu_hub_bot.web.links import WebAppLinks
 from msu_hub_bot.web.server import WebServer
 from msu_hub_bot.execution.executor import TPExecutor
-from msu_hub_bot.providers.dvach import Api2chAsync
+from msu_hub_bot.providers.dvach import create_client as create_dvach_client
 from msu_hub_bot.uptime import HealthCheck
 from msu_hub_bot.telegram.middlewares.check_gets import CheckGets
 from msu_hub_bot.telegram.filters import MetaCommand
@@ -170,8 +170,7 @@ class Application:
                 if settings.web_app_url
                 else None
             )
-            dvach = Api2chAsync()
-            stack.push_async_callback(dvach.close)
+            dvach = await stack.enter_async_context(create_dvach_client())
             speech_client = None
             if settings.openrouter_api_key.strip():
                 speech_client = SpeechClient(settings.openrouter_api_key, model=settings.stt_model)
