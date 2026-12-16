@@ -194,16 +194,16 @@ wheels = [
 
 [[package]]
 name = "api2ch"
-version = "2.0.0"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fb/0b/c42de9d0f69985017a73d30adf40b1b01c3d2d5b1f058eee9927ec005563/api2ch-2.0.0.tar.gz", hash = "sha256:49c3e1c8b71a0a50904f59156e9c2da0be9196251beb584d9b2a28d881138b94", size = 31705, upload-time = "2026-12-16T15:46:26.32Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/40/46bf1ab78586546e41f961636e9a30f6242a8e90cb398f458e9d3eb88c53/api2ch-2.1.0.tar.gz", hash = "sha256:3c6f4318ab19634fc55976976af823a73908adf70f5647237a1e9e86d07cb6d1", size = 37839, upload-time = "2026-12-16T17:02:31.688Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/f8/33450b161d4dbaa41ab7e53e549628902edd4c6e09919376483021460481/api2ch-2.0.0-py3-none-any.whl", hash = "sha256:a8620f655b703ab8250f524934627f905983f153091857ce59a1191a235a5a25", size = 22848, upload-time = "2026-12-16T15:46:25.268Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/e3/880dbe0ae21a7a04c78a05a5d727db8f59abeea4d5b81f0d5b7727c253b8/api2ch-2.1.0-py3-none-any.whl", hash = "sha256:b2e88b35b62b1657b541b5beb787f0b80c3a8bb03dabe6931915ed5b7bc5ad64", size = 27080, upload-time = "2026-12-16T17:02:30.556Z" },
 ]
 
 [[package]]
@@ -1027,7 +1027,7 @@ requires-dist = [
     { name = "aiohttp", specifier = "==3.14.3" },
     { name = "aiohttp-socks", specifier = "==0.12.0" },
     { name = "airtable-python-wrapper", specifier = "==0.15.3" },
-    { name = "api2ch", specifier = "==2.0.0" },
+    { name = "api2ch", specifier = "==2.1.0" },
     { name = "arxiv", specifier = "==4.0.1" },
     { name = "babel", specifier = "==2.18.0" },
     { name = "beautifulsoup4", specifier = "==4.15.0" },

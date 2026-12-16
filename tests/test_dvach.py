@@ -82,7 +82,7 @@ def post(num=7, **fields):
     }
 
 
-def thread(*posts):
+def board():
     board = dict.fromkeys(
         (
             "enable_dices enable_flags enable_icons enable_likes enable_names enable_oekaki enable_posting "
@@ -102,18 +102,11 @@ def thread(*posts):
         max_files_size=1024,
         bump_limit=500,
     )
-    return dict(
-        board=board,
-        current_thread="7",
-        posts_count=len(posts),
-        files_count=0,
-        is_board=False,
-        is_closed=0,
-        is_index=False,
-        max_num=9,
-        threads=[{"posts": list(posts)}],
-        unique_posters="2",
-    )
+    return board
+
+
+def mobile(item):
+    return {"result": 1, "post": item}
 
 
 def attachment(kind, ext, size=1):
@@ -136,14 +129,22 @@ def attachment(kind, ext, size=1):
 def responses():
     return {
         "/pr/threads.json": {"board": "pr", "threads": [summary(1, 2), summary(7, 8), summary(3, 8)]},
-        "/pr/res/7.json": thread(post(files=[attachment(9, "webp")]), post(9, comment="Reply &lt;tag&gt; &amp; <span>text</span>")),
+        "/api/mobile/v2/boards": [board()],
+        "/api/mobile/v2/post/pr/7": mobile(post(files=[attachment(9, "webp")])),
+        "/api/mobile/v2/post/pr/9": mobile(post(9, comment="Reply &lt;tag&gt; &amp; <span>text</span>")),
     }
 
 
 @pytest.fixture
-async def client(responses):
+def paths():
+    return []
+
+
+@pytest.fixture
+async def client(responses, paths):
     def respond(request):
         assert request.method == "GET" and request.url.host == "2ch.hk"
+        paths.append(request.url.path)
         data = responses.get(request.url.path)
         if isinstance(data, Exception):
             raise data
@@ -203,7 +204,7 @@ async def test_old_buttons_and_anchored_link_in_allowed_topic(client, dispatch, 
 
 @pytest.mark.parametrize("host", ["2ch.hk", "2ch.su", "2ch.org", "2ch.pm", "2ch.re", "2ch.tf", "2ch.wf", "2ch.yt", "2-ch.so"])
 def test_current_and_legacy_links(host):
-    assert dvach.parse_url(f"https://{host}/pr/res/7.html#8") == (True, "pr", 7)
+    assert dvach.parse_link(f"https://{host}/pr/res/7.html#8") == dvach.ThreadLink("pr", 7, 8)
 
 
 @pytest.mark.parametrize(
@@ -249,22 +250,48 @@ async def test_board_and_refresh_errors_are_acknowledged(client, dispatch, respo
 @pytest.mark.parametrize(
     "payload",
     [
-        thread(),
-        thread(post(9)),
-        thread(post(board="hw")),
-        thread(post(), post(9, parent=1)),
+        {"result": 1},
+        mobile(post(9)),
+        mobile(post(board="hw")),
+        mobile(post(parent=1)),
         None,
-        {"result": 0, "error": {"code": -3, "message": "gone"}},
+        {"result": 0, "error": {"code": -31, "message": "gone"}},
     ],
 )
 async def test_missing_thread_is_quiet_on_auto_links(client, dispatch, responses, payload):
-    responses["/pr/res/7.json"] = payload
+    responses["/api/mobile/v2/post/pr/7"] = payload
     (answer,) = await dispatch(client, button="thread_pr_https://2ch.hk/pr/res/7.html")
     assert "недоступен" in answer.text
     assert await dispatch(client, "https://2ch.hk/pr/res/7.html") == []
 
 
-def test_media_kinds_and_sizes():
+async def test_anchored_reply_uses_one_mobile_read_and_reuses_board_settings(client, dispatch, paths):
+    await dispatch(client, "https://2ch.pm/pr/res/7.html")
+    await dispatch(client, "https://2ch.org/pr/res/7.html#9")
+    assert paths == ["/api/mobile/v2/post/pr/7", "/api/mobile/v2/boards", "/api/mobile/v2/post/pr/9"]
+
+
+@pytest.mark.parametrize("payload", [mobile(post(9, parent=8)), {"result": 0, "error": {"code": -31, "message": "gone"}}])
+async def test_deleted_or_mismatched_reply_does_not_show_the_op(client, dispatch, paths, responses, payload):
+    responses["/api/mobile/v2/post/pr/9"] = payload
+    assert await dispatch(client, "https://2ch.hk/pr/res/7.html#9") == []
+    assert paths == ["/api/mobile/v2/post/pr/9"]
+
+
+@pytest.mark.parametrize("directory", [[{**board(), "enable_subject": False}], httpx.ReadTimeout("timeout")])
+async def test_hidden_subject_or_directory_outage_still_shows_post(client, dispatch, responses, directory):
+    responses["/api/mobile/v2/boards"] = directory
+    (reply,) = await dispatch(client, "https://2ch.hk/pr/res/7.html")
+    assert "First" in reply.text and "A &amp; B" not in reply.text
+
+
+async def test_no_subject_skips_directory(client, dispatch, responses, paths):
+    responses["/api/mobile/v2/post/pr/7"] = mobile(post(subject=""))
+    await dispatch(client, "https://2ch.hk/pr/res/7.html")
+    assert paths == ["/api/mobile/v2/post/pr/7"]
+
+
+def test_media_kinds_and_sizes(client):
     files = [
         attachment(1, "jpg"),
         attachment(10, "mp4"),
@@ -272,22 +299,22 @@ def test_media_kinds_and_sizes():
         attachment(10, "mp4", 20 * 1024),
         attachment(2, "png", 5 * 1024),
     ]
-    data = dvach.ResponseThread.model_validate(thread(post(files=files)))
-    text, preview, photos, videos = for_publish(data.posts[0], data)
+    data = dvach.Post.model_validate(post(files=files))
+    text, preview, photos, videos = for_publish(data, client)
     assert preview.endswith(".mp4") and not videos and len(photos) == 1 and photos[0].endswith(".jpg")
     assert "Example &amp; file" in text and "image.webm" in text and "image.png" in text
     assert "20.00 MiB" in text and "5.00 MiB" in text
 
 
 @pytest.mark.parametrize("path", ['"/><b>spoof</b>', "/pr/../other", "//other.invalid/media", "https://other.invalid/file"])
-def test_unsafe_media_path_never_becomes_a_preview(path):
-    data = dvach.ResponseThread.model_validate(thread(post(files=[{**attachment(1, "jpg"), "path": path}])))
-    text, preview, photos, videos = for_publish(data.posts[0], data)
+def test_unsafe_media_path_never_becomes_a_preview(path, client):
+    data = dvach.Post.model_validate(post(files=[{**attachment(1, "jpg"), "path": path}]))
+    text, preview, photos, videos = for_publish(data, client)
     assert not (preview or photos or videos) and path not in text
 
 
 async def test_long_hostile_text_is_split_after_escaping(client, dispatch, responses):
-    responses["/pr/res/7.json"] = thread(post(comment="&lt;not-html&gt; &amp; " * 700))
+    responses["/api/mobile/v2/post/pr/7"] = mobile(post(comment="&lt;not-html&gt; &amp; " * 700))
     replies = await dispatch(client, "https://2ch.org/pr/res/7.html")
     assert len(replies) > 1
     for reply in replies:
@@ -312,18 +339,30 @@ async def test_live_dvach(dispatch, command, board):
         for item in rows[1][:3]:
             button = item.callback_data
             selected = DvachCallback.unpack(button)
-            valid, source, num = dvach.parse_url(selected.url)
-            assert valid and source == board
+            link = dvach.parse_link(selected.url)
+            assert link and link.board == board
+            num = link.thread_id
             live_thread = await client.thread(board, num)
             if len(live_thread.posts) > 1:
                 break
         else:
             pytest.fail(f"No multi-post thread found among the top threads on /{board}/")
+        # Discovery above is test setup. Measure only the two user-triggered previews.
+        requests = []
+
+        async def record(request):
+            requests.append(request.url.path)
+
+        http.event_hooks["request"].append(record)
         answer, *replies = await dispatch(client, button=button)
         assert answer.text == "✅" and replies
         assert f"/{board}/res/{num}.html#{num}" in replies[0].text
         reply = live_thread.posts[len(live_thread.posts) // 2]
         assert reply.parent == num
-        anchored = await dispatch(client, reply.url(client.api_base))
+        anchored = await dispatch(client, client.url_for(reply))
         assert f".html#{reply.num}" in anchored[0].text
+        assert [p for p in requests if p != "/api/mobile/v2/boards"] == [
+            f"/api/mobile/v2/post/{board}/{num}",
+            f"/api/mobile/v2/post/{board}/{reply.num}",
+        ]
     assert http.is_closed

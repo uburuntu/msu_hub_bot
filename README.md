@@ -184,7 +184,9 @@ Application imports are side-effect free: `src/msu_hub_bot/app.py` owns service 
 services through dependency injection. Conversation state is scoped to one user
 within a chat and forum topic. `/cancel` clears the draft; work already started
 continues. The imageboard commands use the published [api2ch](https://pypi.org/project/api2ch/)
-async client and native Pydantic 2 models.
+async client and native Pydantic 2 models. Buttons and direct links fetch just
+the selected post. The bot caches board settings for an hour to decide whether
+to show subjects. A missing reply never falls back to the opening post.
 
 Within `src/msu_hub_bot/`, commands own user-facing behavior, Telegram helpers
 own routing support and delivery, and providers, storage, media and execution
