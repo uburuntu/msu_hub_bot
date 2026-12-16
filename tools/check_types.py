@@ -11,14 +11,10 @@ from typing import cast
 
 ROOT = Path(__file__).resolve().parents[1]
 APPLICATION_ROOTS = ("msu_hub_bot", "common", "hub_bot", "src/msu_hub_bot")
-# Third-party source is verified by test_api2ch_compat.py and has a narrow API stub.
-VENDORED_PREFIXES = ("common/externals/_api2ch/", "src/msu_hub_bot/providers/_api2ch/")
 
 
 def is_application(path: str) -> bool:
-    return (
-        path.endswith(".py") and any(path.startswith(f"{root}/") for root in APPLICATION_ROOTS) and not path.startswith(VENDORED_PREFIXES)
-    )
+    return path.endswith(".py") and any(path.startswith(f"{root}/") for root in APPLICATION_ROOTS)
 
 
 def changed_paths(diff: str) -> dict[str, str | None]:

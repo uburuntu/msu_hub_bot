@@ -18,7 +18,7 @@ secretGroup = 1
 [[rules]]
 id = "generic-api-key"
     [[rules.allowlists]]
-    description = "Published api2ch source checksum, verified by the isolation test"
+    description = "Historical api2ch 1.2.1 source checksum in the retired vendor manifest"
     condition = "AND"
     paths = ['''(?:^|/)tests/fixtures/api2ch_source\.json$''']
     regexTarget = "secret"
