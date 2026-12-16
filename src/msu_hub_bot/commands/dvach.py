@@ -2,7 +2,6 @@ from collections.abc import Iterable
 from contextlib import suppress
 from functools import partial
 from html import escape
-from urllib.parse import urlsplit
 
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest
@@ -55,8 +54,8 @@ class Dvach(CallbackCommandBase):
         text = f"📝 Топ тредов доски {hcode(board)}:\n\n"
         urls = []
         for i, thread in enumerate(threads, start=1):
-            url = thread.url(board, dvach.api_base)
-            title = one_liner(thread.header.strip() or thread.body_text.strip() or f"№{thread.num}", 75)
+            url = dvach.url_for(api2ch.ThreadLink(board, thread.num))
+            title = one_liner(thread.display_title, 75)
             text += f"{i:>2}. {hlink(title, url)} | {hbold(thread.posts_count)} 💬\n\n"
             urls.append(url)
         if not threads:
@@ -91,44 +90,41 @@ class Dvach(CallbackCommandBase):
                 return await m.edit_text(text, reply_markup=reply_markup, disable_web_page_preview=True)
             return None
 
-        valid, target, thread_id = api2ch.parse_url(url)
-        if not valid or target != board:
+        link = api2ch.parse_link(url)
+        if link is None or link.board != board:
             return await query.answer()
         try:
-            thread = await api2ch.read_thread(dvach, board, thread_id)
+            post = await api2ch.read_post(dvach, link)
         except api2ch.Api2chError, TimeoutError:
             return await query.answer(text="🤷🏻‍♂️ Тред недоступен", cache_time=cls.cache_time_10m)
 
         await query.answer(text="✅", cache_time=cls.cache_time_10m)
         attribution = "" if m.chat.type == ChatType.PRIVATE else f"\n\n— Запрос участника {query.from_user.mention_html()}"
-        return await _publish(bot, m, thread, thread.posts[0], dvach.api_base, attribution)
+        return await _publish(bot, m, post, dvach, attribution)
 
     @classmethod
     def link_filter(cls, message: Message) -> bool:
-        return api2ch.parse_url(message.text or message.caption or "")[0]
+        return api2ch.parse_link(message.text or message.caption or "") is not None
 
     @classmethod
     async def process_link(cls, message: Message, dvach: api2ch.Api2chAsync, bot: BotWrapper) -> Message | bool | None:
-        url = message.text or message.caption or ""
-        valid, board, thread_id = api2ch.parse_url(url)
-        if not valid:
+        link = api2ch.parse_link(message.text or message.caption or "")
+        if link is None:
             return True
         try:
-            thread = await api2ch.read_thread(dvach, board, thread_id)
+            post = await api2ch.read_post(dvach, link)
         except api2ch.Api2chError, TimeoutError:
             return True
 
-        fragment = urlsplit(url).fragment
-        post = next((p for p in thread.posts if str(p.num) == fragment), thread.posts[0])
-        return await _publish(bot, message, thread, post, dvach.api_base)
+        return await _publish(bot, message, post, dvach)
 
 
 async def _publish(
-    bot: BotWrapper, message: Message, thread: api2ch.ResponseThread, post: api2ch.Post, base_url: str, attribution: str = ""
+    bot: BotWrapper, message: Message, post: api2ch.Post, dvach: api2ch.Api2chAsync, attribution: str = ""
 ) -> Message | None:
-    text, preview, photos, videos = for_publish(post, thread, base_url)
-    board, number = thread.board.id, thread.current_thread
-    link = hlink(f"{board}/{number}", f"{base_url}/{board}/res/{number}.html")
+    text, preview, photos, videos = for_publish(post, dvach, await api2ch.subject(dvach, post))
+    board, number = post.board, post.parent_id
+    link = hlink(f"{board}/{number}", dvach.url_for(api2ch.ThreadLink(board, number)))
     return await bot.send_super_message(
         hbold("🗞 Тред ") + link + "\n" + text + attribution,
         preview,
@@ -141,11 +137,11 @@ async def _publish(
     )
 
 
-def for_publish(post: api2ch.Post, thread: api2ch.ResponseThread, base_url: str = api2ch.API_BASE) -> tuple[str, str, list[str], list[str]]:
+def for_publish(post: api2ch.Post, dvach: api2ch.Api2chAsync, subject: str = "") -> tuple[str, str, list[str], list[str]]:
     time = post.dt().strftime("%d/%m/%y %H:%M")
-    text = f"{hitalic(time)} | Пост №{hlink(str(post.num), post.url(base_url))}:\n\n"
-    if thread.board.enable_subject and post.header:
-        text += f"{hbold(post.header[:200])}\n"
+    text = f"{hitalic(time)} | Пост №{hlink(str(post.num), dvach.url_for(post))}:\n\n"
+    if subject:
+        text += f"{hbold(subject[:200])}\n"
     # v2 body includes untrusted HTML, including decoded entities and unsupported tags.
     text += escape(post.body_text, quote=False) + "\n\n"
 
@@ -153,20 +149,13 @@ def for_publish(post: api2ch.Post, thread: api2ch.ResponseThread, base_url: str 
     videos: list[str] = []
     links = []
     for file in post.files:
-        url = api2ch.media_url(file, base_url)
-        if url is None:
+        try:
+            url = dvach.url_for(file)
+        except ValueError:
             continue
-        if file.type == api2ch.FileType.mp4 and file.size_bytes < megabytes(20):
+        if file.mime_type == "video/mp4" and file.size_bytes < megabytes(20):
             videos.append(url)
-        elif file.type in (
-            api2ch.FileType.jpeg,
-            api2ch.FileType.png,
-            api2ch.FileType.webp,
-            api2ch.FileType.gif,
-            api2ch.FileType.apng,
-            api2ch.FileType.bmp,
-            api2ch.FileType.sticker,
-        ) and file.size_bytes < megabytes(5):
+        elif file.is_image and file.size_bytes < megabytes(5):
             photos.append(url)
         else:
             links.append(f"{hlink(file.original_name, url)}, {file.size_string}")
